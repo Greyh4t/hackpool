@@ -1,34 +1,67 @@
 package hackpool
 
 import (
-	"fmt"
+	"reflect"
+	"sort"
+	"strconv"
+	"sync"
 	"testing"
 )
 
 func TestHackPool(t *testing.T) {
-
-	var hp *HackPool
-	numGoroutine := 2
-	taskCount := 10000
-
-	hp = New(numGoroutine, func(i ...interface{}) {
-
-		fmt.Println(i[0].(int))
-
-		//time.Sleep(time.Second * 2)
+	var mu sync.Mutex
+	var received []int
+	pool := New(2, func(values ...int) {
+		mu.Lock()
+		defer mu.Unlock()
+		sum := 0
+		for _, value := range values {
+			sum += value
+		}
+		received = append(received, sum)
 	})
 
-	// 如果同步向chan push数据, 若元素个数超过 chan 定义的长度, 会造成死锁, 所以必须异步push数据
 	go func() {
+		batch := []int{1, 2, 3}
+		pool.Push(batch...)
+		pool.Push()
+		pool.CloseQueue()
+	}()
+	pool.Run()
 
-		for i := 0; i < taskCount; i++ {
-			hp.Push(i)
+	sort.Ints(received)
+	if !reflect.DeepEqual(received, []int{0, 6}) {
+		t.Fatalf("received %v, want 0 and 6", received)
+	}
+}
+
+func TestResHackPool(t *testing.T) {
+	pool := NewRes(2, func(values ...int) string {
+		sum := 0
+		for _, value := range values {
+			sum += value
 		}
+		return strconv.Itoa(sum)
+	})
 
-		// push任务结束后必须关闭, 否则死锁
-		hp.CloseQueue()
+	go func() {
+		pool.Push(1, "batch", 2, 3)
+		pool.Push(2, "empty")
+		pool.CloseQueue()
 	}()
 
-	// 跑起来! 伙计
-	hp.Run()
+	got := make(map[int]Result[string])
+	for result := range pool.Run() {
+		if _, exists := got[result.ID]; exists {
+			t.Fatalf("duplicate result ID %d", result.ID)
+		}
+		got[result.ID] = result
+	}
+	want := map[int]Result[string]{
+		1: {ID: 1, Tag: "batch", Value: "5"},
+		2: {ID: 2, Tag: "empty", Value: "0"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("received %v, want %v", got, want)
+	}
 }

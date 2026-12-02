@@ -18,8 +18,8 @@ func main() {
 	numGoroutine := 2
 	taskCount := 100
 
-	hp := hackpool.New(numGoroutine, func(i interface{}) {
-		fmt.Println(i.(int))
+	hp := hackpool.New(numGoroutine, func(i ...int) {
+		fmt.Println(i[0])
 	})
 
 	go func() {
@@ -38,6 +38,8 @@ func main() {
 ```
 
 ## Installation
+
+需要 Go 1.18 或更高版本。
 
     go get github.com/greyh4t/hackpool
 

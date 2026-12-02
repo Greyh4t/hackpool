@@ -1,32 +1,30 @@
 package hackpool
 
-import (
-	"sync"
-)
+import "sync"
 
-type HackPool struct {
+type HackPool[T any] struct {
 	numGo    int
-	messages chan []interface{}
-	function func(...interface{})
+	messages chan []T
+	function func(...T)
 }
 
-func New(numGoroutine int, function func(...interface{})) *HackPool {
-	return &HackPool{
+func New[T any](numGoroutine int, function func(...T)) *HackPool[T] {
+	return &HackPool[T]{
 		numGo:    numGoroutine,
-		messages: make(chan []interface{}),
+		messages: make(chan []T),
 		function: function,
 	}
 }
 
-func (c *HackPool) Push(data ...interface{}) {
+func (c *HackPool[T]) Push(data ...T) {
 	c.messages <- data
 }
 
-func (c *HackPool) CloseQueue() {
+func (c *HackPool[T]) CloseQueue() {
 	close(c.messages)
 }
 
-func (c *HackPool) Run() {
+func (c *HackPool[T]) Run() {
 	var wg sync.WaitGroup
 
 	wg.Add(c.numGo)
